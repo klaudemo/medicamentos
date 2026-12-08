@@ -1,6 +1,6 @@
-const CACHE_NAME = "medicamentos-v1";
+const CACHE_NAME = "medicamentos-v2";
 const FILES = [
-  "./medicamentos_app.html",
+  "./index.html",
   "./manifest.json"
 ];
 
@@ -20,6 +20,6 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   e.respondWith(
-    caches.match(e.request).then((r) => r || fetch(e.request).catch(() => caches.match("./medicamentos_app.html")))
+    caches.match(e.request).then((r) => r || fetch(e.request).catch(() => caches.match("./index.html")))
   );
 });

@@ -2,7 +2,7 @@
   "name": "Control de Medicamentos",
   "short_name": "Medicamentos",
   "description": "Planilla para controlar la toma de medicamentos",
-  "start_url": "./medicamentos_app.html",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#121212",
   "theme_color": "#0f766e",

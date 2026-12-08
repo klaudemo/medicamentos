@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="manifest" href="manifest.json" />
+    <title>Control de Medicamentos</title>
+    <style>
+      :root {
+        --bg: #121212;
+        --primary: #0f766e;
+        --secondary: #15aabd;
+        --accent: #a8e6cf;
+        --text: #e0e0e0;
+      }
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background-color: var(--bg);
+        color: var(--text);
+        margin: 0;
+        padding: 0;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .header {
+        background: linear-gradient(135deg, #0f766e, #1a9b8c);
+        padding: 1rem;
+        text-align: center;
+        border-bottom: 2px solid var(--primary);
+      }
+      .main {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1rem;
+        background-color: rgba(0, 0, 0, 0.1);
+      }
+      .medicamento-card {
+        background-color: #1e1e1e;
+        border-radius: 8px;
+        margin-bottom: 1rem;
+        padding: 1rem;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+      }
+      .med-name {
+        font-weight: bold;
+        font-size: 1.25rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #current-time {
+        font-size: 1.6rem;
+        font-weight: bold;
+        display: inline-block;
+        margin: 0.5rem 1rem;
+        padding: 0.3rem 0.8rem;
+        background: rgba(0,0,0,0.25);
+        border-radius: 6px;
+      }
+      .header-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+      }
+      .med-freq {
+        color: var(--secondary);
+        margin-top: 0.5rem;
+      }
+      .time-radios {
+        display: flex;
+        gap: 1rem;
+        align-items: center;
+        margin: 1rem 0;
+        flex-wrap: wrap;
+      }
+      input[type="radio"] {
+        accent-color: var(--primary);
+        cursor: pointer;
+      }
+      .auto-times {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+        gap: 0.5rem;
+        margin: 1rem 0;
+      }
+      .time-checkbox {
+        padding: 0.4rem 0.6rem;
+        border-radius: 4px;
+        background-color: rgba(255, 255, 255, 0.1);
+        cursor: pointer;
+        text-align: center;
+        user-select: none;
+      }
+      .time-checkbox.taken {
+        background-color: rgba(15, 118, 110, 0.45);
+        border: 1px solid var(--primary);
+      }
+      .time-checkbox input {
+        margin-right: 0.3rem;
+      }
+      .add-btn, .clear-btn, .edit-btn, .delete-btn {
+        background-color: var(--primary);
+        color: white;
+        border: none;
+        padding: 0.8rem 1.2rem;
+        border-radius: 4px;
+        cursor: pointer;
+        font-weight: bold;
+      }
+      .add-btn:hover, .clear-btn:hover, .edit-btn:hover, .delete-btn:hover {
+        background-color: #0d5a56;
+      }
+      .clear-btn { background-color: #7f1d1d; }
+      .clear-btn:hover { background-color: #991b1b; }
+      .delete-btn { background-color: #7f1d1d; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
+      .edit-btn { padding: 0.4rem 0.8rem; font-size: 0.85rem; margin-left: 0.5rem; }
+      .actions-row {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .footer {
+        padding: 1rem;
+        text-align: center;
+        color: var(--secondary);
+        font-size: 0.9rem;
+      }
+      .toolbar {
+        display: flex;
+        gap: 0.5rem;
+        justify-content: center;
+        padding: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Planilla de Medicamentos</h1>
+      <div class="header-row">
+        <span id="current-time">--:--</span>
+        <label style="font-size:0.9rem;">Hora inicial: <input type="time" id="inicio-hora" value="07:00" /></label>
+      </div>
+    </div>
+
+    <div class="main" id="medicamentos-container"></div>
+
+    <div class="toolbar">
+      <button class="add-btn" id="agregar-med">+ Agregar medicamento</button>
+      <button class="add-btn" id="guardar-cambios">💾 Guardar cambios</button>
+      <button class="clear-btn" id="limpiar-checks">🧹 Limpiar checks del día</button>
+    </div>
+
+    <div class="footer">
+      Click en un horario para marcar como tomado. Edita hora inicial y
+      frecuencia. Los checks se mantienen hasta que limpies el día.
+      <br /><br />
+      Creado por <strong>kl@ude</strong> · Contacto:
+      <a href="mailto:klaudemo@gmail.com" style="color: var(--accent);">klaudemo@gmail.com</a>
+      <br />
+      ¿Mejoras o bugs? Escríbeme, estaré encantado de ayudar.
+    </div>
+
+    <script>
+      const STORAGE_KEY = "medicamentos_dia";
+      let medicamentos = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+
+      document.addEventListener("DOMContentLoaded", function () {
+        updateTime();
+        setInterval(updateTime, 1000);
+        document.getElementById("inicio-hora").addEventListener("change", function (e) {
+          medicamentos.forEach((med) => {
+            if (med.tipoHora === "fija") med.horaBase = e.target.value;
+          });
+          saveData();
+          renderMedicamentos();
+        });
+
+        if (medicamentos.length > 0) renderMedicamentos();
+
+        document.getElementById("agregar-med").addEventListener("click", agregarMedicamento);
+        document.getElementById("guardar-cambios").addEventListener("click", guardarCambios);
+        document.getElementById("limpiar-checks").addEventListener("click", limpiarChecks);
+      });
+
+      function updateTime() {
+        const now = new Date();
+        document.getElementById("current-time").textContent = now.toTimeString().slice(0, 5);
+      }
+
+      function parseHora(str) {
+        if (!str || !/^\d{2}:\d{2}$/.test(str)) return null;
+        const [h, m] = str.split(":").map(Number);
+        if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+        return str;
+      }
+
+      function getAutomaticTimes(horaBase, frecuencia) {
+        const parsed = parseHora(horaBase);
+        if (!parsed) return [];
+        const [h, m] = parsed.split(":").map(Number);
+        const totalMin = h * 60 + m;
+        const slots = Math.ceil((24 * 60) / (frecuencia * 60));
+        const times = [];
+        const seen = new Set();
+        for (let i = 0; i < slots; i++) {
+          const mins = (totalMin + i * frecuencia * 60) % (24 * 60);
+          const hh = String(Math.floor(mins / 60)).padStart(2, "0");
+          const mm = String(mins % 60).padStart(2, "0");
+          const timeStr = `${hh}:${mm}`;
+          if (seen.has(timeStr)) continue;
+          seen.add(timeStr);
+          times.push({ time: timeStr, display: timeStr, taken: false });
+        }
+        return times;
+      }
+
+      function renderMedicamentos() {
+        const container = document.getElementById("medicamentos-container");
+        container.innerHTML = medicamentos
+          .map((med) => {
+            let timeOptions;
+            if (med.tipoHora === "fija") {
+              timeOptions = getAutomaticTimes(med.horaBase, med.frecuencia);
+            } else {
+              const base = med.personalHoras && med.personalHoras[0];
+              timeOptions = getAutomaticTimes(base || med.horaBase, med.frecuencia);
+            }
+
+            timeOptions.forEach((opt) => {
+              opt.taken = Array.isArray(med.horasTomadas) && med.horasTomadas.includes(opt.time);
+            });
+
+            const personalDisplay = (med.personalHoras && med.personalHoras[0]) || "--:--";
+
+            return `
+              <div class="medicamento-card">
+                <div class="med-name">
+                  ${escapeHtml(med.nombre)} <span class="med-freq">${med.frecuencia}h</span>
+                </div>
+
+                <div class="time-radios">
+                  <label><input type="radio" name="tipo-${med.id}" value="fija"
+                    ${med.tipoHora === "fija" ? "checked" : ""}
+                    onchange="cambiarTipoHora(${med.id})"> H. Inicial</label>
+
+                  <label><input type="radio" name="tipo-${med.id}" value="personal"
+                    ${med.tipoHora !== "fija" ? "checked" : ""}
+                    onchange="cambiarTipoHora(${med.id})">
+                    H. Personal <span id="personal-hora-${med.id}">${personalDisplay}</span></label>
+                </div>
+
+                <div class="actions-row">
+                  <button class="edit-btn" onclick="editarNombre(${med.id})">Editar nombre</button>
+                  <button class="edit-btn" onclick="editarFrecuencia(${med.id})">Editar frecuencia</button>
+                  <button class="delete-btn" onclick="eliminarMedicamento(${med.id})">Eliminar</button>
+                </div>
+
+                <div class="auto-times">
+                  ${timeOptions
+                    .map((opt) => `
+                      <label class="time-checkbox ${opt.taken ? "taken" : ""}"
+                             onclick="tomarMedicamento(${med.id}, '${opt.time}')">
+                        <input type="checkbox" ${opt.taken ? "checked" : ""}>
+                        ${opt.display}
+                      </label>
+                    `)
+                    .join("")}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+
+      function agregarMedicamento() {
+        const nombre = prompt("Nombre del medicamento:", "");
+        if (!nombre) return;
+        const frecuencia = parseInt(prompt("Frecuencia en horas (ej: 4,6,8,10,12):", "8"), 10);
+        if (![4, 6, 8, 10, 12].includes(frecuencia)) {
+          alert("Frecuencia inválida. Usa valores entre 4 y 12 horas.");
+          return;
+        }
+        medicamentos.push({
+          id: Date.now(),
+          nombre,
+          frecuencia,
+          horaBase: document.getElementById("inicio-hora").value,
+          tipoHora: "fija",
+          horasTomadas: [],
+          personalHoras: [],
+        });
+        saveData();
+        renderMedicamentos();
+      }
+
+      function cambiarTipoHora(medId) {
+        const med = medicamentos.find((m) => m.id === Number(medId));
+        if (!med) return;
+        const radios = document.querySelectorAll(`[name="tipo-${medId}"]`);
+        if (radios[0].checked) {
+          med.tipoHora = "fija";
+          med.personalHoras = [];
+        } else {
+          const hora = prompt("Ingresa la hora inicial personal (formato HH:MM):", med.personalHoras[0] || "11:00");
+          const valid = parseHora(hora);
+          if (!valid) {
+            alert("Hora inválida. Usa formato HH:MM (ej: 11:00).");
+            med.tipoHora = "fija";
+            med.personalHoras = [];
+            const r0 = document.querySelector(`[name="tipo-${medId}"][value="fija"]`);
+            if (r0) r0.checked = true;
+          } else {
+            med.tipoHora = "personal";
+            med.personalHoras = [valid];
+          }
+        }
+        saveData();
+        renderMedicamentos();
+      }
+
+      function tomarMedicamento(medId, horaTomada) {
+        const med = medicamentos.find((m) => m.id === Number(medId));
+        if (!med) return;
+        if (!Array.isArray(med.horasTomadas)) med.horasTomadas = [];
+        const idx = med.horasTomadas.indexOf(horaTomada);
+        if (idx === -1) {
+          med.horasTomadas.push(horaTomada);
+        } else {
+          med.horasTomadas.splice(idx, 1);
+        }
+        saveData();
+        renderMedicamentos();
+      }
+
+      function editarNombre(medId) {
+        const med = medicamentos.find((m) => m.id === Number(medId));
+        if (!med) return;
+        const nuevo = prompt("Nuevo nombre del medicamento:", med.nombre);
+        if (!nuevo) return;
+        med.nombre = nuevo.trim();
+        saveData();
+        renderMedicamentos();
+      }
+
+      function editarFrecuencia(medId) {
+        const med = medicamentos.find((m) => m.id === Number(medId));
+        if (!med) return;
+        const nuevaFreq = parseInt(prompt("Nueva frecuencia (4,6,8,10,12):", med.frecuencia), 10);
+        if (![4, 6, 8, 10, 12].includes(nuevaFreq)) {
+          alert("Frecuencia inválida. Usa valores entre 4 y 12 horas.");
+          return;
+        }
+        med.frecuencia = nuevaFreq;
+        saveData();
+        renderMedicamentos();
+      }
+
+      function eliminarMedicamento(medId) {
+        if (!confirm("¿Eliminar este medicamento?")) return;
+        medicamentos = medicamentos.filter((m) => m.id !== Number(medId));
+        saveData();
+        renderMedicamentos();
+      }
+
+      function limpiarChecks() {
+        if (!confirm("¿Limpiar todos los checks del día?")) return;
+        medicamentos.forEach((m) => (m.horasTomadas = []));
+        saveData();
+        renderMedicamentos();
+      }
+
+      function guardarCambios() {
+        saveData();
+        alert("Cambios guardados correctamente.");
+      }
+
+      function saveData() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(medicamentos));
+      }
+    </script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+  </body>
+</html>
